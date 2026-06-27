@@ -70,6 +70,33 @@ findOrCreateConcatSlot()    │
            └── sendEmailNotification()  [push.cpp]
 ```
 
+
+### 自动保号流程 (Auto SMS Keep-Alive)
+
+```text
+checkAutoSMSLoop()         [code.ino loop]
+    │  每 10 秒节流触发
+    │  检查 NTP 时间是否已同步
+    │  检查 config.autoSms.enabled 状态
+    ▼
+┌─[当前时间 - lastSentTime >= 设定间隔?]─┐
+│                                       │
+▼ 是                                  ▼ 否
+sendSMS(目标号码, 内容)                返回等待
+    │
+    ▼ 发送成功
+更新 config.autoSms.lastSentTime = now
+saveConfig()               [config.cpp] (持久化新时间戳)
+    │
+    ▼
+提取 localPhoneNumber 拼接专属标题
+    │
+    ├── sendSMSToServer()       [push.cpp] (触发 Bark/TG/钉钉 等)
+    └── sendEmailNotification() [push.cpp] (触发邮件)
+```
+
+
+
 ### HTTP 请求流程
 
 ```

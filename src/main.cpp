@@ -37,9 +37,10 @@ void checkAutoSMSLoop() {
     // 1. 如果没开启功能，直接返回
     if (!config.autoSms.enabled) return;
 
-    // 2. 节流防抖：不需要每毫秒都检查，每 10 秒检查一次即可
+    // 2. 节流防抖：每 12 小时检查一次即可
     static unsigned long lastCheckTime = 0;
-    if (millis() - lastCheckTime < 10000) return; 
+    // 12小时 = 12 * 60 * 60 * 1000 = 43200000 毫秒 (加上 UL 防止溢出)
+    if (millis() - lastCheckTime < 43200000UL) return; 
     lastCheckTime = millis();
 
     // 3. 获取当前 Unix 时间戳
