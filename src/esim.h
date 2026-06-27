@@ -1,7 +1,6 @@
 #ifndef ESIM_H
 #define ESIM_H
 
-
 #include "globals.h"
 
 #define ESIM_MAX_ICCID_LEN 21
