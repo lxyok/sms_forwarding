@@ -202,7 +202,7 @@ const char* htmlPage = R"rawliteral(
       <a data-panel="admin"><span class="ico">👤</span> <span>管理员 &amp; 黑名单</span></a>
       <div class="sidebar-divider"></div>
       <div class="sidebar-section-label">工具</div>
-      <a data-panel="sendsms"><span class="ico">📤</span> <span>发送短信</span></a>
+      <a data-panel="sendsms"><span class="ico">📤</span> <span>发送短信&自动保号</span></a>
       <a data-panel="diagnose"><span class="ico">📊</span> <span>模组诊断</span></a>
       <a data-panel="network"><span class="ico">🌐</span> <span>网络测试</span></a>
       <a data-panel="modem"><span class="ico">✈</span> <span>模组控制</span></a>
@@ -365,10 +365,53 @@ const char* htmlPage = R"rawliteral(
           <form action="/sendsms" method="POST" target="_self">
             <div class="form-group"><label class="form-label">目标号码</label><input class="form-input" type="text" name="phone" placeholder="13800138000" required></div>
             <div class="form-group"><label class="form-label">短信内容</label><textarea class="form-textarea" name="content" placeholder="输入短信内容..." required oninput="updateCount(this)"></textarea><p class="form-hint">已输入 <span id="charCount">0</span> 字符</p></div>
-            <button type="submit" class="btn btn-primary" style="padding:9px 18px;">发送短信</button>
+            <button type="submit" class="btn btn-primary" style="padding:10px 20px;">发送短信</button>
           </form>
         </div>
       </div>
+      <!-- ===== 自动保号配置 ===== -->
+    <div class="card">
+      <div class="card-header">🔄 SIM卡自动保号</div>
+      <div class="card-body">
+        <form action="/api/set_autosms" method="POST" id="autoSmsForm">
+          <div class="form-group" style="display: flex; align-items: center; gap: 12px; margin-bottom: 15px;">
+  <label class="form-label" style="margin-bottom: 0; cursor: pointer;" for="autoSmsEnabled">启用自动保号</label>
+  <input type="checkbox" id="autoSmsEnabled" name="autoSmsEnabled" value="1" %AUTO_SMS_ENABLED_CHECKED% style="width: 22px; height: 22px; cursor: pointer; accent-color: #0070f3;">
+      </div>
+          <div style="background: #f0f7ff; border: 1px solid #cce3ff; border-left: 4px solid #0070f3; padding: 10px 15px; border-radius: 4px; margin-bottom: 15px; font-size: 13px; color: #333; line-height: 1.6;">
+            💡 <strong>号码格式重要提示：</strong>为确保在国际漫游状态下能 100% 投递成功，请务必以 <code>+</code> 和 <strong>国家区号</strong> 开头：<br>
+            • 发给中国号码：<code>+86138...</code><br>
+            • 发给英国号码：<code>+447...</code>（注意：请去掉英国号码 07 最前面的 0）<br>
+            • 发给德国号码：<code>+491...</code>（注意：请去掉德国号码 01 最前面的 0）<br>
+            其他号码同理
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">目标号码</label>
+            <input class="form-input" type="text" name="autoSmsTargetNumber" value="%AUTO_SMS_TARGET_NUMBER%" placeholder="13800138000">
+          </div>
+          <div class="form-group">
+            <label class="form-label">短信内容</label>
+            <textarea class="form-textarea" name="autoSmsMessage" rows="4" placeholder="请输入短信内容">%AUTO_SMS_MESSAGE%</textarea>
+          </div>
+          <div class="form-group">
+          <label class="form-label">发送间隔（天）</label>
+          <input class="form-input" type="number" list="intervalOptions" name="autoSmsIntervalDays" value="%AUTO_SMS_INTERVAL_DAYS%" min="1" max="9999" placeholder="请选择或输入天数">
+          <datalist id="intervalOptions">
+            <option value="80" label="vodafone 推荐"></option>
+            <option value="166" label="Giffgaff 推荐"></option>
+            <option value="355" label="按年保号"></option>
+          </datalist>
+          </div>
+          <div class="form-group">
+            <label class="form-label">上次发送日期</label>
+            <input class="form-input" type="date" name="autoSmsLastSentDate" value="%AUTO_SMS_LAST_SENT_DATE%">
+          </div>
+          <button type="submit" class="btn btn-primary" style="padding:10px 20px;">保存配置</button>
+        </form>
+      </div>
+    </div>
+
     </div>
 
     <!-- ===== Diagnostics ===== -->
