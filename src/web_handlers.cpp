@@ -1410,6 +1410,18 @@ void handleESim() {
       message = esimGetLastError();
     }
   }
+  else if (action == "setnickname") {
+    String iccid = server.arg("iccid");
+    String nickname = server.arg("nickname");
+    logCaptureLn(String("网页端请求修改eSIM昵称: ") + iccid + " -> " + nickname);
+    
+    if (esimSetNickname(iccid.c_str(), nickname.c_str())) {
+      success = true;
+      message = "eSIM 昵称修改成功";
+    } else {
+      message = esimGetLastError();
+    }
+  }
   else if (action == "notifcount") {
     logCaptureLn(String("网页端查询eSIM通知数量..."));
     

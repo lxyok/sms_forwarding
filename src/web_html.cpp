@@ -783,14 +783,21 @@ function esimAction(action){
                 var p=d.profiles[i];
                 var stateStr=p.state==1?'<span style="color:#4CAF50">已启用</span>':'<span style="color:#888">已禁用</span>';
                 html+='<tr><td>'+p.iccid+'</td><td>'+(p.nickname||'-')+'</td><td>'+stateStr+'</td>';
-                html+='<td>';
+                
+                html+='<td><div style="display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; white-space: nowrap;">';
+                
                 if(p.state==1){
                   html+='<button class="btn btn-danger btn-sm" onclick="esimEnableDisable(\''+p.iccid+'\',false)">禁用</button>';
                 } else {
                   html+='<button class="btn btn-primary btn-sm" onclick="esimEnableDisable(\''+p.iccid+'\',true)">切换/启用</button>';
-                  html+=' <button class="btn btn-danger btn-sm" onclick="esimDelete(\''+p.iccid+'\')">删除</button>';
                 }
-                html+='</td></tr>';
+                var safeNick = encodeURIComponent(p.nickname || '');
+                html+='<button class="btn btn-secondary btn-sm" onclick="esimEditNickname(\''+p.iccid+'\', decodeURIComponent(\''+safeNick+'\'))">改名</button>';
+                if(p.state!=1){
+                  html+='<button class="btn btn-danger btn-sm" onclick="esimDelete(\''+p.iccid+'\')">删除</button>';
+                }
+                
+                html+='</div></td></tr>';
               }
               html+='</table>';
               document.getElementById('esimProfileList').innerHTML=html;
@@ -811,7 +818,35 @@ function esimAction(action){
         resultEl.textContent='请求失败: '+e;
       });
     }
-function esimEnableDisable(iccid, enable){
+      // 👇 新增的修改昵称前端逻辑
+    function esimEditNickname(iccid, currentNick) {
+      // 弹窗让用户输入新昵称
+      var newNick = prompt('请输入新的昵称 (ICCID: ' + iccid + ')\n留空或点击取消则不修改：', currentNick);
+      
+      // 如果用户取消或者没做修改，直接退出
+      if (newNick === null || newNick === currentNick) return;
+      
+      var resultEl = document.getElementById('esimListResult');
+      resultEl.className = 'result-box result-loading';
+      resultEl.innerHTML = '正在与卡片通信修改昵称，请稍候...';
+
+      fetch('/esim?action=setnickname&iccid=' + encodeURIComponent(iccid) + '&nickname=' + encodeURIComponent(newNick))
+        .then(function(rr){return rr.json()})
+        .then(function(d){
+          if(d.success){
+            alert('昵称修改成功！');
+            esimAction('list'); // 修改成功后自动刷新列表
+          } else {
+            resultEl.className = 'result-box result-error';
+            resultEl.innerHTML = '修改失败: ' + d.message;
+          }
+        }).catch(function(e){
+          resultEl.className = 'result-box result-error';
+          resultEl.textContent = '请求失败: ' + e;
+        });
+    }
+    // 👆 新增结束
+      function esimEnableDisable(iccid, enable){
       if(!confirm(enable?'确定要启用此eSIM配置吗？':'确定要禁用此eSIM配置吗？'))return;
       var action=enable?'switch':'disable';
       
