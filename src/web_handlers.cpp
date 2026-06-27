@@ -5,8 +5,24 @@
 #include "push.h"
 #include "wifi_config.h"
 #include "esim.h"
+extern bool forceLpacDisconnect;
+extern String lpacLogBuffer;
 
 extern void enterLpacPassthroughMode(const char* host, uint16_t port);// 进入透传模式，直接连接云端写卡引擎
+
+// 接口：强制断开透传
+void handleESimPassthroughStop() {
+    if (!checkAuth()) return;
+    forceLpacDisconnect = true; // 拨动开关，打破 esim.cpp 里的 while 死循环
+    server.send(200, "application/json", "{\"success\":true}");
+}
+
+// 接口：给网页喂最新的日志
+void handleESimPassthroughLogs() {
+    if (!checkAuth()) return;
+    server.send(200, "text/plain", lpacLogBuffer);
+}
+
 // ---- 日志环形缓冲区 ----
 String logBuffer[LOG_BUF_SIZE];
 int logBufIdx = 0;

@@ -160,6 +160,9 @@ void setup() {
     logCaptureLn(String("请用手机连接 WiFi [ESP32C3_SETUP]，然后访问 192.168.4.1 打开后台配网！"));
   }
 
+
+  server.on("/esim_passthrough_stop", HTTP_GET, handleESimPassthroughStop);
+  server.on("/esim_passthrough_logs", HTTP_GET, handleESimPassthroughLogs);
   server.on("/esim_passthrough", HTTP_GET, handleESimPassthrough);
   server.on("/", handleRoot);
   server.on("/save", HTTP_POST, handleSave);

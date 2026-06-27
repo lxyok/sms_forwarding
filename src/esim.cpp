@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <WiFiClient.h>
+#include <WebServer.h>
 #include "mbedtls/base64.h"
 #include <ctype.h>
 
@@ -13,6 +14,10 @@
 #define ESIM_PROFILE_LOG_LN(expr) do {} while (0)
 #endif
 
+extern WebServer server; // 引入全局 Web 服务器，用于“插管”
+
+bool forceLpacDisconnect = false; // 强行断开的开关
+String lpacLogBuffer = "";        // 网页实时日志池
 static const uint8_t ESIM_ISD_R_AID[] = {
   0xA0, 0x00, 0x00, 0x05, 0x59, 0x10, 0x10, 0xFF,
   0xFF, 0xFF, 0xFF, 0x89, 0x00, 0x00, 0x01, 0x00
@@ -1436,44 +1441,63 @@ bool esimProcessNotifications(String& outputLog) {
 // 进入透传模式，直接连接云端写卡引擎
 void enterLpacPassthroughMode(const char* host, uint16_t port) {
     WiFiClient client;
-    logCaptureLn("🚀 正在连接云端写卡引擎: " + String(host) + ":" + String(port));
+    forceLpacDisconnect = false;
+    lpacLogBuffer = "🚀 正在连接云端写卡引擎: " + String(host) + ":" + String(port) + "\n";
 
     if (client.connect(host, port)) {
-        logCaptureLn("✅ 连接成功！已进入透传模式。请在服务器端执行 lpac 命令。");
-        logCaptureLn("⚠️ 注意：在此期间网页后台将被挂起，直到服务器主动断开连接...");
+        lpacLogBuffer += "✅ 连接成功！已进入透传模式。\n⏳ 请在服务器端执行 lpac 命令...\n";
 
-        // 核心透传循环：只要服务器不断开，就一直死循环
-        while (client.connected()) {
+        // 核心透传循环：加入了打断开关 forceLpacDisconnect
+        while (client.connected() && !forceLpacDisconnect) {
             
-            // 1. 从网络读，写给串口模组
-            while (client.available()) {
-                Serial1.write(client.read());
+            // 💡 灵魂黑科技：在死循环中让网页服务器“呼吸”，允许处理后续的 HTTP 请求！
+            server.handleClient(); 
+
+            // 1. 网络 -> 串口
+            if (client.available()) {
+                size_t len = client.available();
+                uint8_t buf[256];
+                if (len > sizeof(buf)) len = sizeof(buf);
+                client.read(buf, len);
+                Serial1.write(buf, len);
+                
+                // ⚠️ 极其重要：写卡数据极大，如果把 HEX 丢给网页，浏览器会卡死。
+                // 所以我们只在网页显示简略摘要，证明系统在狂奔。
+                lpacLogBuffer += "[云端 -> 模组] 发送了 " + String(len) + " 字节指令...\n";
             }
-            
-            // 2. 从串口模组读，写给网络 (智能拦截修复版)
-            if (Serial1.available()) {
-                // 使用 readString() 确保能一次性读取完整的响应块
-                String resp = Serial1.readString();
 
-                // 专治 SIMCom / 顽固模组 AT+CCHO 偷懒不带前缀的 Bug
+            // 2. 串口 -> 网络
+            if (Serial1.available()) {
+                String resp = Serial1.readString(); // 延用你之前的读取方式
+
+                // 智能拦截补全 (专治 SIMCom 模组)
                 resp.replace("\r\n1\r\n", "\r\n+CCHO: 1\r\n");
                 resp.replace("\r\n2\r\n", "\r\n+CCHO: 2\r\n");
                 resp.replace("\r\n3\r\n", "\r\n+CCHO: 3\r\n");
 
-                // 将修复后的字符串发送给云端服务器
                 client.print(resp);
+                lpacLogBuffer += "[模组 -> 云端] 响应了 " + String(resp.length()) + " 字节数据...\n";
             }
-            
-            // ⚠️ 极其重要：喂狗！防止 ESP32 死循环导致看门狗复位死机
+
+            // 防爆内存机制：日志超过 3000 字就切掉旧的，保留最新的
+            if (lpacLogBuffer.length() > 3000) {
+                lpacLogBuffer = lpacLogBuffer.substring(lpacLogBuffer.length() - 2000);
+            }
+
             delay(1); 
         }
-        
-        logCaptureLn("❌ 云端引擎已断开连接，退出透传模式，系统恢复正常。");
+
+        // 循环退出的原因判断
+        if (forceLpacDisconnect) {
+            lpacLogBuffer += "\n🛑 用户手动强制断开了连接。\n";
+        } else {
+            lpacLogBuffer += "\n❌ 云端任务执行完毕或网络已断开。\n";
+        }
+        client.stop();
     } else {
-        logCaptureLn("❌ 连接云端失败，请检查 IP、端口和服务器防火墙。");
+        lpacLogBuffer += "❌ 连接云端失败，请检查 IP、端口和服务器防火墙。\n";
     }
 }
-
 
 //esim改名
 bool esimSetNickname(const char* iccidOrAid, const char* nickname) {
