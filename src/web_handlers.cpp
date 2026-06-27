@@ -6,6 +6,7 @@
 #include "wifi_config.h"
 #include "esim.h"
 
+extern void enterLpacPassthroughMode(const char* host, uint16_t port);// 进入透传模式，直接连接云端写卡引擎
 // ---- 日志环形缓冲区 ----
 String logBuffer[LOG_BUF_SIZE];
 int logBufIdx = 0;
@@ -109,6 +110,28 @@ static void appendPushTypeOptions(String& html, PushType current) {
 
 static bool isValidPushType(int typeVal) {
   return typeVal >= PUSH_TYPE_POST_JSON && typeVal <= PUSH_TYPE_TELEGRAM;
+}
+// 处理 eSIM 透传模式请求
+
+void handleESimPassthrough() {
+    if (!checkAuth()) return;
+    
+    String host = server.arg("host");
+    int port = server.arg("port").toInt();
+
+    if (host.length() == 0 || port == 0) {
+        server.send(400, "application/json", "{\"success\":false,\"message\":\"IP或端口无效\"}");
+        return;
+    }
+
+    // 💡 骚操作：在进入死循环透传前，先给浏览器回复 HTTP 200，防止浏览器一直转圈报错
+    server.send(200, "application/json", "{\"success\":true,\"message\":\"指令已下达，系统进入透传模式，请查看控制台日志！\"}");
+    
+    // 稍微等 100ms，让 HTTP 报文飞出 ESP32 的网卡
+    delay(100);
+
+    // 正式进入透传死循环 (此时网页会挂起，直到透传结束)
+    enterLpacPassthroughMode(host.c_str(), port);
 }
 
 // 处理配置页面请求 (终极分块传输版，彻底解决内存碎片)

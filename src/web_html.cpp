@@ -492,7 +492,18 @@ const char* htmlPage = R"rawliteral(
       <div class="panel" id="panel-esim">
       <h1 class="page-title">eSIM 管理</h1>
       <p class="page-subtitle">管理 eUICC 芯片上的 eSIM 配置文件</p>
-
+        <div class="card">
+        <div class="card-header">🚀 云端写卡引擎 (LPA Passthrough)</div>
+        <div class="card-body">
+          <div class="form-group">
+            <label class="form-label">服务器 IP 及端口 (例如: 198.51.100.1:8080)</label>
+            <input class="form-input" type="text" id="lpacTarget" placeholder="在此输入运行 socat 的服务器 IP:PORT">
+            <p class="form-hint">在服务器运行 socat 监听后，点击下方按钮建立连接。<b>警告：执行期间系统将暂停接收短信及网页响应</b>，直到写卡完成且服务器断开连接。</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="startLpacPassthrough()">建立连接并进入透传</button>
+          <div id="lpacResult" style="margin-top: 10px; font-weight: bold; color: #ff9800;"></div>
+        </div>
+      </div>
       <form action="/save" method="POST">
       <div class="card">
         <div class="card-header">⚙️ 通知上报通信方式</div>
@@ -727,6 +738,24 @@ const char* htmlPage = R"rawliteral(
     }
 
     // ---- eSIM Management ----
+    //LPA Passthrough 透传模式
+    function startLpacPassthrough() {
+      var target = document.getElementById('lpacTarget').value;
+      var parts = target.split(':');
+      if(parts.length !== 2) {
+          alert("请输入正确的 IP:端口 格式！(注意是用英文冒号)");
+          return;
+      }
+      document.getElementById('lpacResult').innerHTML = "正在向设备发送指令...";
+      
+      fetch('/esim_passthrough?host=' + parts[0] + '&port=' + parts[1])
+          .then(function(r) { return r.json(); })
+          .then(function(d) {
+              document.getElementById('lpacResult').innerHTML = "✅ " + d.message;
+          }).catch(function(e) {
+              document.getElementById('lpacResult').innerHTML = "❌ 请求失败，请确保设备在线。";
+          });
+    }
 function esimAction(action){
       var resultEl=null;
       var names={'info':'查询eSIM信息','list':'刷新配置列表','notifcount':'查询通知数量','notifretrieve':'获取待处理通知', 'notifclear':'销毁本地通知', 'notifprocess':'联网上报并清除通知'};

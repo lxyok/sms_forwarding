@@ -49,9 +49,9 @@ void resetModule() {
 
 // 模组 AT 初始化流程（setup 中调用，resetModule 后也调用）
 void modemInit() {
-  localPhoneNumber = "";
-  // 清掉上电噪声/残留
-  while (Serial1.available()) Serial1.read();
+  localPhoneNumber = "";// 清空本地号码缓存
+
+  while (Serial1.available()) Serial1.read();  // 清掉上电噪声/残留
 
   while (!sendATandWaitOK("AT", 1000)) {
     logCaptureLn(String("AT未响应，重试..."));

@@ -3,6 +3,7 @@
 #include "web_handlers.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include <WiFiClient.h>
 #include "mbedtls/base64.h"
 #include <ctype.h>
 
@@ -1432,6 +1433,49 @@ bool esimProcessNotifications(String& outputLog) {
   return true;
 }
 
+// 进入透传模式，直接连接云端写卡引擎
+void enterLpacPassthroughMode(const char* host, uint16_t port) {
+    WiFiClient client;
+    logCaptureLn("🚀 正在连接云端写卡引擎: " + String(host) + ":" + String(port));
+
+    if (client.connect(host, port)) {
+        logCaptureLn("✅ 连接成功！已进入透传模式。请在服务器端执行 lpac 命令。");
+        logCaptureLn("⚠️ 注意：在此期间网页后台将被挂起，直到服务器主动断开连接...");
+
+        // 核心透传循环：只要服务器不断开，就一直死循环
+        while (client.connected()) {
+            
+            // 1. 从网络读，写给串口模组
+            while (client.available()) {
+                Serial1.write(client.read());
+            }
+            
+            // 2. 从串口模组读，写给网络 (智能拦截修复版)
+            if (Serial1.available()) {
+                // 使用 readString() 确保能一次性读取完整的响应块
+                String resp = Serial1.readString();
+
+                // 专治 SIMCom / 顽固模组 AT+CCHO 偷懒不带前缀的 Bug
+                resp.replace("\r\n1\r\n", "\r\n+CCHO: 1\r\n");
+                resp.replace("\r\n2\r\n", "\r\n+CCHO: 2\r\n");
+                resp.replace("\r\n3\r\n", "\r\n+CCHO: 3\r\n");
+
+                // 将修复后的字符串发送给云端服务器
+                client.print(resp);
+            }
+            
+            // ⚠️ 极其重要：喂狗！防止 ESP32 死循环导致看门狗复位死机
+            delay(1); 
+        }
+        
+        logCaptureLn("❌ 云端引擎已断开连接，退出透传模式，系统恢复正常。");
+    } else {
+        logCaptureLn("❌ 连接云端失败，请检查 IP、端口和服务器防火墙。");
+    }
+}
+
+
+//esim改名
 bool esimSetNickname(const char* iccidOrAid, const char* nickname) {
   if (!nickname) {
     setError("昵称不能为空");

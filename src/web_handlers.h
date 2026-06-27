@@ -29,5 +29,5 @@ void handleModem();
 void handleWifi();
 void handleESim();
 void handleSetAutoSms();
-
+void handleESimPassthrough();// 处理进入透传模式的请求
 #endif
