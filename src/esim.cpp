@@ -1522,6 +1522,28 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
             lpacLogBuffer += "\n❌ 云端任务执行完毕或网络已断开。\n";
         }
         client.stop();
+        // 循环退出的原因判断
+        if (forceLpacDisconnect) {
+            lpacLogBuffer += "\n🛑 用户手动强制断开了连接。\n";
+        } else {
+            lpacLogBuffer += "\n❌ 云端任务执行完毕或网络已断开。\n";
+        }
+        client.stop(); // 原有的掐断隧道代码
+
+        // ==========================================
+        // 【新增联动】：通知云端平台设备已断开，锁定控制台
+        // ==========================================
+        HTTPClient httpDisconnect;
+        httpDisconnect.setTimeout(3000); // 最多等3秒
+        String disconnectUrl = "https://test.lxyk.de/api/device_disconnect"; 
+        
+        if (httpDisconnect.begin(secureClient, disconnectUrl)) {
+            int httpCode = httpDisconnect.GET();
+            if (httpCode == 200) {
+                lpacLogBuffer += "🔒 已成功通知云端 Web 平台锁定控制台。\n";
+            }
+            httpDisconnect.end();
+        }
     } else {
         lpacLogBuffer += "❌ 连接云端失败，请检查 IP、端口和服务器防火墙。\n";
     }
