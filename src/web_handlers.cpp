@@ -14,6 +14,7 @@ extern void enterLpacPassthroughMode(const char* host, uint16_t port);// 进入�
 void handleESimPassthroughStop() {
     if (!checkAuth()) return;
     forceLpacDisconnect = true; // 拨动开关，打破 esim.cpp 里的 while 死循环
+    lpacLogBuffer += "🛑 收到断开指令 (设备已进入闲置状态)。\n";// 【新增】：追加一句防抖日志，让前端和控制台都有反馈
     server.send(200, "application/json", "{\"success\":true}");
 }
 
@@ -286,6 +287,7 @@ void handleRoot() {
   htmlPart2.replace("%AUTO_SMS_TARGET_NUMBER%", String(config.autoSms.targetNumber));
   htmlPart2.replace("%AUTO_SMS_MESSAGE%", String(config.autoSms.message));
   htmlPart2.replace("%AUTO_SMS_INTERVAL_DAYS%", String(config.autoSms.intervalDays));
+  
   // 将 Unix 时间戳转换为 YYYY-MM-DD 格式展示给前端
   String lastDateStr = "";
   if (config.autoSms.lastSentTime > 0) {
@@ -296,8 +298,13 @@ void handleRoot() {
       lastDateStr = String(buf);
   }
   htmlPart2.replace("%AUTO_SMS_LAST_SENT_DATE%", lastDateStr);
-  server.sendContent(htmlPart2);
   
+  htmlPart2.replace("%PROXY_MODE_0%", config.esimProxyMode == 0 ? "selected" : "");
+  htmlPart2.replace("%PROXY_MODE_1%", config.esimProxyMode == 1 ? "selected" : "");
+  htmlPart2.replace("%PROXY_MODE_2%", config.esimProxyMode == 2 ? "selected" : "");
+  htmlPart2.replace("%ESIM_PROXY_URL%", config.esimProxyUrl);
+  htmlPart2.replace("%ESIM_LPAC_TARGET%", config.esimLpacTarget);
+  server.sendContent(htmlPart2);
   // 发送结束标志，通知浏览器页面加载完毕
   server.sendContent("");
 }
@@ -1004,6 +1011,7 @@ void handleSave() {
   //==========用户自建esim通讯服务器===========
   if (server.hasArg("esimProxyMode")) { config.esimProxyMode = server.arg("esimProxyMode").toInt(); }
   if (server.hasArg("esimProxyUrl")) { config.esimProxyUrl = server.arg("esimProxyUrl"); }
+  if (server.hasArg("esimLpacTarget")) {config.esimLpacTarget = server.arg("esimLpacTarget");}
   // ============ 【WiFi 独立表单参数拦截】 ============
   bool hasNewWifi = false;
   if (server.hasArg("wifiSsid") && server.arg("wifiSsid").length() > 0) {

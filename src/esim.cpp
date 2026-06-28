@@ -1451,15 +1451,14 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
         // ==========================================
         // 【新增联动】：向云端 Web 平台发送“我就绪了”的信号
         // ==========================================
-        WiFiClientSecure secureClient;
-        secureClient.setInsecure(); // 忽略 HTTPS 证书校验，防止因为根证书问题报错
+        WiFiClient normalClient;
         HTTPClient http;
         
-        // 直接请求你的反向代理域名，完美绕过本地防火墙！
-        String readyUrl = "https://test.lxyk.de/api/device_ready"; 
+        // 【修改点1】：动态使用传入的 host (IP或域名)，配合云端平台的 3200 端口
+        String readyUrl = "http://" + String(host) + ":3200/api/device_ready";
         
         http.setTimeout(5000); // 设置 5 秒超时，防止网络卡死
-        if (http.begin(secureClient, readyUrl)) {
+        if (http.begin(normalClient, readyUrl)) {
             int httpCode = http.GET();
             if (httpCode == 200) {
                 lpacLogBuffer += "🔗 已成功唤醒云端 Web 平台，控制台按钮已解锁！\n";
@@ -1468,17 +1467,17 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
             }
             http.end();
         } else {
-            lpacLogBuffer += "⚠️ 无法连接到域名，唤醒请求失败。\n";
+            lpacLogBuffer += "⚠️ 无法连接到云端 API，唤醒请求失败。\n";
         }
         
         lpacLogBuffer += "⏳ 准备就绪，请在云端下发查询或写卡指令...\n";
 
         // ==========================================
-        // 核心透传循环：加入了打断开关 forceLpacDisconnect
+        // 核心透传循环
         // ==========================================
         while (client.connected() && !forceLpacDisconnect) {
             
-            // 💡 灵魂黑科技：在死循环中让网页服务器“呼吸”，允许处理后续的 HTTP 请求！
+            // 让网页服务器“呼吸”，允许处理后续的 HTTP 请求
             server.handleClient(); 
 
             // 1. 网络 -> 串口
@@ -1489,14 +1488,12 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
                 client.read(buf, len);
                 Serial1.write(buf, len);
                 
-                // ⚠️ 极其重要：写卡数据极大，如果把 HEX 丢给网页，浏览器会卡死。
-                // 所以我们只在网页显示简略摘要，证明系统在狂奔。
                 lpacLogBuffer += "[云端 -> 模组] 发送了 " + String(len) + " 字节指令...\n";
             }
 
             // 2. 串口 -> 网络
             if (Serial1.available()) {
-                String resp = Serial1.readString(); // 延用你之前的读取方式
+                String resp = Serial1.readString();
 
                 // 智能拦截补全 (专治 SIMCom 模组)
                 resp.replace("\r\n1\r\n", "\r\n+CCHO: 1\r\n");
@@ -1515,29 +1512,26 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
             delay(1); 
         }
 
-        // 循环退出的原因判断
+        // ==========================================
+        // 退出循环与清理 (已修复重复代码问题)
+        // ==========================================
         if (forceLpacDisconnect) {
             lpacLogBuffer += "\n🛑 用户手动强制断开了连接。\n";
         } else {
             lpacLogBuffer += "\n❌ 云端任务执行完毕或网络已断开。\n";
         }
-        client.stop();
-        // 循环退出的原因判断
-        if (forceLpacDisconnect) {
-            lpacLogBuffer += "\n🛑 用户手动强制断开了连接。\n";
-        } else {
-            lpacLogBuffer += "\n❌ 云端任务执行完毕或网络已断开。\n";
-        }
-        client.stop(); // 原有的掐断隧道代码
+        client.stop(); // 掐断隧道代码
 
         // ==========================================
         // 【新增联动】：通知云端平台设备已断开，锁定控制台
         // ==========================================
         HTTPClient httpDisconnect;
         httpDisconnect.setTimeout(3000); // 最多等3秒
-        String disconnectUrl = "https://test.lxyk.de/api/device_disconnect"; 
         
-        if (httpDisconnect.begin(secureClient, disconnectUrl)) {
+        // 【修改点2】：动态指向云端的 3200 端口
+        String disconnectUrl = "http://" + String(host) + ":3200/api/device_disconnect"; 
+        
+        if (httpDisconnect.begin(normalClient, disconnectUrl)) {
             int httpCode = httpDisconnect.GET();
             if (httpCode == 200) {
                 lpacLogBuffer += "🔒 已成功通知云端 Web 平台锁定控制台。\n";
@@ -1548,6 +1542,7 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
         lpacLogBuffer += "❌ 连接云端失败，请检查 IP、端口和服务器防火墙。\n";
     }
 }
+
 //esim改名
 bool esimSetNickname(const char* iccidOrAid, const char* nickname) {
   if (!nickname) {

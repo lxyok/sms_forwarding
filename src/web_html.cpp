@@ -494,23 +494,35 @@ const char* htmlPage = R"rawliteral(
       <p class="page-subtitle">管理 eUICC 芯片上的 eSIM 配置文件</p>
 
 
+       <form action="/save" method="POST">
        <div class="card">
         <div class="card-header">🚀 云端写卡引擎 (LPA Passthrough)</div>
         <div class="card-body">
           <div class="form-group">
             <label class="form-label">服务器 IP 及端口 (例如: 198.51.100.1:8080)</label>
-            <input class="form-input" type="text" id="lpacTarget" placeholder="在此输入运行 socat 的服务器 IP:PORT">
+            <div style="display: flex; gap: 8px;">
+              <input class="form-input" type="text" id="lpacTarget" name="esimLpacTarget" value="%ESIM_LPAC_TARGET%" placeholder="在此输入运行 socat 的服务器 IP:PORT">
+              <button type="submit" class="btn btn-primary" style="white-space: nowrap; padding: 6px 18px; font-size: 14px;">💾 保存透传服务器</button>
+            </div>
           </div>
+          
           <div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="startLpacPassthrough()">1. 建立连接并透传</button>
-            <button type="button" class="btn btn-danger btn-sm" onclick="stopLpacPassthrough()" style="margin-left: 10px;">2. 强制断开连接</button>
+            <button type="button" id="btnLpacConnect" class="btn btn-primary" onclick="startLpacPassthrough()" style="padding: 6px 16px; font-size: 13px; font-weight: bold;">1. 建立连接并透传</button>
+
+            <button type="button" id="btnLpacDisconnect" class="btn btn-danger" onclick="stopLpacPassthrough()" style="margin-left: 12px; padding: 6px 16px; font-size: 13px; font-weight: bold;" disabled>2. 强制断开连接</button>
           </div>
+          
+          <div class="form-warning" style="margin-top: 12px; margin-bottom: 0; font-size: 14px; line-height: 1.5;">
+          <strong>⚠️ 极其重要：</strong>透传期间云端将独占模组串口。云端操作结束后，请<strong>务必点击“强制断开连接”</strong>释放串口，否则设备的自动保号、短信收发等后台任务将因冲突而彻底瘫痪！
+          </div>
+
           <div class="form-group" style="margin-top: 15px;">
             <label class="form-label">📡 实时交互日志 (自动滚动)</label>
             <textarea id="lpacLogOutput" rows="8" class="form-input" style="font-family: monospace; font-size: 12px; background: #282c34; color: #abb2bf;" readonly></textarea>
           </div>
         </div>
       </div>
+      </form>
 
 
       <form action="/save" method="POST">
@@ -530,7 +542,7 @@ const char* htmlPage = R"rawliteral(
             <input class="form-input" type="text" name="esimProxyUrl" value="%ESIM_PROXY_URL%" placeholder="http(s)://your-domain.com/esim_proxy.php">
             <p class="form-hint">填写你部署的 PHP 代理文件完整路径。</p>
           </div>
-          <button type="submit" class="btn btn-primary btn-sm">保存通信设置</button>
+          <button type="submit" class="btn btn-primary" style="padding: 10px 24px; font-size: 15px; font-weight: bold;">保存通信设置</button>
         </div>
       </div>
       </form>
@@ -757,7 +769,9 @@ const char* htmlPage = R"rawliteral(
           alert("请输入正确的 IP:端口 格式！");
           return;
       }
-      
+      //点下后，立刻锁住连接按钮，解锁断开按钮
+      document.getElementById('btnLpacConnect').disabled = true;
+      document.getElementById('btnLpacDisconnect').disabled = false;
       document.getElementById('lpacLogOutput').value = "正在向设备发送指令...\n";
       
       // 1. 触发后端的连接动作
@@ -769,10 +783,45 @@ const char* htmlPage = R"rawliteral(
     }
 
     function stopLpacPassthrough() {
+      var logEl = document.getElementById('lpacLogOutput');
+      logEl.value += "\n正在发送断开指令...\n";
+      
+      // 【新增】：点击后先把自己锁住，防止疯狂连点
+      document.getElementById('btnLpacDisconnect').disabled = true;
+
       // 触发后端的强行断开开关
-      fetch('/esim_passthrough_stop');
-      document.getElementById('lpacLogOutput').value += "\n正在发送断开指令...\n";
+      fetch('/esim_passthrough_stop')
+        .then(function(response) {
+          // 收到设备后端的确认后，追加“已确认断开”的提示
+          logEl.value += "✅ 已确认断开 (或设备已处于闲置状态)。\n";
+          logEl.scrollTop = logEl.scrollHeight;
+          
+          // 如果定时器还在跑，强行把它停掉，防止重复刷新卡死
+          if (lpacLogTimer) {
+              clearInterval(lpacLogTimer);
+              lpacLogTimer = null;
+          }
+              // 确认断开后，重新解锁“建立连接”按钮
+          document.getElementById('btnLpacConnect').disabled = false;
+        })
+        .catch(function(err) {
+          logEl.value += "❌ 发送断开指令失败\n";
+          document.getElementById('btnLpacDisconnect').disabled = false;
+        });
     }
+
+        // ==========================================
+        // 【新增黑科技】：监听页面刷新/关闭，自动防卡死 (修正版)
+        // ==========================================
+        window.addEventListener('beforeunload', function (e) {
+          var btnDisconn = document.getElementById('btnLpacDisconnect');
+          // 如果网页关闭或刷新时，断开按钮还是亮着的（说明透传没关）
+          if (btnDisconn && !btnDisconn.disabled) {
+            // 【关键修复】：放弃 sendBeacon(发POST)，改用 fetch + keepalive 强制发送 GET 请求
+            fetch('/esim_passthrough_stop', { keepalive: true });
+          }
+        });
+
 
     function fetchLpacLogs() {
       fetch('/esim_passthrough_logs')
@@ -788,9 +837,19 @@ const char* htmlPage = R"rawliteral(
               el.scrollTop = el.scrollHeight;
           }
           
-          // 如果检测到彻底断开了，就停掉定时器，省点资源
+          // 如果检测到彻底断开了，就停掉定时器，并复位按钮
           if (txt.indexOf("云端任务执行完毕") !== -1 || txt.indexOf("用户手动强制断开") !== -1 || txt.indexOf("连接云端失败") !== -1) {
-              clearInterval(lpacLogTimer);
+              // 1. 稳妥地停掉定时器
+              if (typeof lpacLogTimer !== 'undefined' && lpacLogTimer) {
+                  clearInterval(lpacLogTimer);
+                  lpacLogTimer = null;
+              }
+              
+              // 2. 【新增】：智能判定底层断开后，自动把按钮状态复位
+              var btnConn = document.getElementById('btnLpacConnect');
+              var btnDisconn = document.getElementById('btnLpacDisconnect');
+              if(btnConn) btnConn.disabled = false;      // 解锁“建立连接”
+              if(btnDisconn) btnDisconn.disabled = true; // 锁住“强制断开”
           }
         });
     }
