@@ -493,7 +493,34 @@ const char* htmlPage = R"rawliteral(
       <h1 class="page-title">eSIM 管理</h1>
       <p class="page-subtitle">管理 eUICC 芯片上的 eSIM 配置文件</p>
 
-
+      <div class="card">
+        <div class="card-header">📱 eSIM 状态</div>
+        <div class="card-body">
+          <div class="btn-row"><button class="btn btn-primary" onclick="esimAction('info')">查询 eSIM 信息</button><button class="btn btn-primary" onclick="esimAction('list')">刷新配置列表</button></div>
+          <div class="result-box" id="esimInfoResult"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">📋 eSIM 配置列表</div>
+        <div class="card-body">
+          <div id="esimProfileList">
+            <p class="form-hint">点击"刷新配置列表"加载 eSIM 配置文件</p>
+          </div>
+          <div class="result-box" id="esimListResult"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">🔔 通知管理</div>
+        <div class="card-body">
+        <div class="btn-row">
+          <button class="btn btn-secondary" onclick="esimAction('notifcount')">查询通知数量</button>
+          <button class="btn btn-secondary" onclick="esimAction('notifretrieve')">获取待处理通知</button>
+          <button class="btn btn-primary" onclick="esimAction('notifprocess')">联网上报并清除通知</button>
+          <button class="btn btn-danger" onclick="esimAction('notifclear')">强制销毁本地通知</button>
+        </div>
+          <div class="result-box" id="esimNotifResult"></div>
+        </div>
+      </div>
        <form action="/save" method="POST">
        <div class="card">
         <div class="card-header">🚀 云端写卡引擎 (LPA Passthrough)</div>
@@ -508,7 +535,6 @@ const char* htmlPage = R"rawliteral(
           
           <div>
             <button type="button" id="btnLpacConnect" class="btn btn-primary" onclick="startLpacPassthrough()" style="padding: 6px 16px; font-size: 13px; font-weight: bold;">1. 建立连接并透传</button>
-
             <button type="button" id="btnLpacDisconnect" class="btn btn-danger" onclick="stopLpacPassthrough()" style="margin-left: 12px; padding: 6px 16px; font-size: 13px; font-weight: bold;" disabled>2. 强制断开连接</button>
           </div>
           
@@ -545,35 +571,7 @@ const char* htmlPage = R"rawliteral(
           <button type="submit" class="btn btn-primary" style="padding: 10px 24px; font-size: 15px; font-weight: bold;">保存通信设置</button>
         </div>
       </div>
-      </form>
-      <div class="card">
-        <div class="card-header">📱 eSIM 状态</div>
-        <div class="card-body">
-          <div class="btn-row"><button class="btn btn-primary" onclick="esimAction('info')">查询 eSIM 信息</button><button class="btn btn-primary" onclick="esimAction('list')">刷新配置列表</button></div>
-          <div class="result-box" id="esimInfoResult"></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-header">📋 eSIM 配置列表</div>
-        <div class="card-body">
-          <div id="esimProfileList">
-            <p class="form-hint">点击"刷新配置列表"加载 eSIM 配置文件</p>
-          </div>
-          <div class="result-box" id="esimListResult"></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-header">🔔 通知管理</div>
-        <div class="card-body">
-        <div class="btn-row">
-          <button class="btn btn-secondary" onclick="esimAction('notifcount')">查询通知数量</button>
-          <button class="btn btn-secondary" onclick="esimAction('notifretrieve')">获取待处理通知</button>
-          <button class="btn btn-primary" onclick="esimAction('notifprocess')">联网上报并清除通知</button>
-          <button class="btn btn-danger" onclick="esimAction('notifclear')">强制销毁本地通知</button>
-        </div>
-          <div class="result-box" id="esimNotifResult"></div>
-        </div>
-      </div>
+      </form><!-- ===== 通知上报结尾 ===== -->
     </div>
 
     <!-- ===== AT Terminal ===== -->
