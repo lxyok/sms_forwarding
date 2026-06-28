@@ -767,17 +767,41 @@ const char* htmlPage = R"rawliteral(
           alert("请输入正确的 IP:端口 格式！");
           return;
       }
-      //点下后，立刻锁住连接按钮，解锁断开按钮
+
+      // ==== 【新增】：安全验证弹窗 ====
+      var token = prompt("🔒 保护机制已启动！\n请输入云端服务器的安全 Token：", "");
+      if (token === null || token.trim() === "") {
+          return; // 用户点击取消或未输入，直接退出操作
+      }
+      // =================================
+
+      // 点下后，立刻锁住连接按钮
       document.getElementById('btnLpacConnect').disabled = true;
-      document.getElementById('btnLpacDisconnect').disabled = false;
-      document.getElementById('lpacLogOutput').value = "正在向设备发送指令...\n";
-      
-      // 1. 触发后端的连接动作
-      fetch('/esim_passthrough?host=' + parts[0] + '&port=' + parts[1]);
-      
-      // 2. 开启定时器，每 1.5 秒去后端拉一次最新日志
-      if (lpacLogTimer) clearInterval(lpacLogTimer);
-      lpacLogTimer = setInterval(fetchLpacLogs, 1500);
+      document.getElementById('lpacLogOutput').value = "正在验证 Token 并唤醒云端隧道...\n";
+
+      // ==== 【新增】：先向云端发送 Token 唤醒隧道 ====
+      // 拼接云端 Web API 地址（IP + 3200端口）
+      var apiUrl = 'http://' + parts[0] + ':3200/api/start_tunnel?token=' + encodeURIComponent(token.trim());
+
+      // 让浏览器直接向云端发请求对暗号
+      fetch(apiUrl)
+        .catch(function(e) {
+          // 忽略浏览器可能产生的跨域(CORS)无害警告，GET 请求实际上已经成功发往服务器
+        })
+        .finally(function() {
+          // 延迟 1 秒钟，确保云端的 socat 进程已经完全启动并开始监听
+          setTimeout(function() {
+            document.getElementById('lpacLogOutput').value += "✅ 唤醒请求已发送！底层设备正在接入隧道...\n";
+            document.getElementById('btnLpacDisconnect').disabled = false;
+            
+            // 1. 触发 ESP32 后端的底层 TCP 连接动作
+            fetch('/esim_passthrough?host=' + parts[0] + '&port=' + parts[1]);
+            
+            // 2. 开启定时器，每 1.5 秒去后端拉一次最新交互日志
+            if (lpacLogTimer) clearInterval(lpacLogTimer);
+            lpacLogTimer = setInterval(fetchLpacLogs, 1500);
+          }, 1000);
+        });
     }
 
     function stopLpacPassthrough() {
@@ -830,24 +854,44 @@ const char* htmlPage = R"rawliteral(
           
           el.value = txt; // 更新日志内容
           
-          // 只有用户没有往上翻阅日志时，才自动往下滚
           if(isScrolledToBottom) {
               el.scrollTop = el.scrollHeight;
           }
           
-          // 如果检测到彻底断开了，就停掉定时器，并复位按钮
-          if (txt.indexOf("云端任务执行完毕") !== -1 || txt.indexOf("用户手动强制断开") !== -1 || txt.indexOf("连接云端失败") !== -1) {
-              // 1. 稳妥地停掉定时器
+          // ==== 【新增核心】：智能检测 5 分钟超时 ====
+          var isTimeout = txt.indexOf("自动彻底释放透传隧道") !== -1;
+          var isFinished = txt.indexOf("云端任务执行完毕") !== -1 || txt.indexOf("用户手动强制断开") !== -1 || txt.indexOf("连接云端失败") !== -1;
+
+          // 如果检测到彻底断开了（无论是正常结束、报错，还是5分钟超时）
+          if (isTimeout || isFinished) {
+              var btnDisconn = document.getElementById('btnLpacDisconnect');
+              var btnConn = document.getElementById('btnLpacConnect');
+
+              // 【关键黑科技】：如果是云端 5 分钟超时触发的断开，自动通知 ESP32 释放物理串口！
+              if (isTimeout && btnDisconn && !btnDisconn.disabled) {
+                  btnDisconn.disabled = true; // 1. 立刻锁住断开按钮，防止你再去手点
+                  el.value += "\n⏳ 侦测到云端闲置超时，正在自动通知 ESP32 释放物理串口...\n";
+                  el.scrollTop = el.scrollHeight;
+                  
+                  // 2. 自动在后台静默发送释放指令，等同于帮你点了一次“强制断开”
+                  fetch('/esim_passthrough_stop').then(function() {
+                      el.value += "✅ ESP32 串口已自动释放完毕！设备已恢复保号与短信任务。\n";
+                      el.scrollTop = el.scrollHeight;
+                      if(btnConn) btnConn.disabled = false; // 3. 重新解锁“建立连接”按钮
+                  });
+              }
+              
+              // 稳妥地停掉网页的日志拉取定时器
               if (typeof lpacLogTimer !== 'undefined' && lpacLogTimer) {
                   clearInterval(lpacLogTimer);
                   lpacLogTimer = null;
               }
               
-              // 2. 【新增】：智能判定底层断开后，自动把按钮状态复位
-              var btnConn = document.getElementById('btnLpacConnect');
-              var btnDisconn = document.getElementById('btnLpacDisconnect');
-              if(btnConn) btnConn.disabled = false;      // 解锁“建立连接”
-              if(btnDisconn) btnDisconn.disabled = true; // 锁住“强制断开”
+              // 针对正常任务结束（非超时）的情况，直接复位按钮
+              if (!isTimeout) {
+                  if(btnConn) btnConn.disabled = false;      
+                  if(btnDisconn) btnDisconn.disabled = true; 
+              }
           }
         });
     }
