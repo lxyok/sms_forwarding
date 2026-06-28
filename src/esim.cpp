@@ -1448,16 +1448,12 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
     if (client.connect(host, port)) {
         lpacLogBuffer += "✅ 连接成功！已进入透传模式。\n";
 
-        // ==========================================
-        // 【新增联动】：向云端 Web 平台发送“我就绪了”的信号
-        // ==========================================
+        // 向云端 Web 平台发送“我就绪了”的信号
         WiFiClient normalClient;
         HTTPClient http;
-        
-        // 【修改点1】：动态使用传入的 host (IP或域名)，配合云端平台的 3200 端口
         String readyUrl = "http://" + String(host) + ":3200/api/device_ready";
         
-        http.setTimeout(5000); // 设置 5 秒超时，防止网络卡死
+        http.setTimeout(5000); 
         if (http.begin(normalClient, readyUrl)) {
             int httpCode = http.GET();
             if (httpCode == 200) {
@@ -1473,8 +1469,11 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
         lpacLogBuffer += "⏳ 准备就绪，请在云端下发查询或写卡指令...\n";
 
         // ==========================================
-        // 核心透传循环
+        // 【新增防御机制】：记录最后活动时间
         // ==========================================
+        unsigned long lastActiveTime = millis();
+
+        // 核心透传循环
         while (client.connected() && !forceLpacDisconnect) {
             
             // 让网页服务器“呼吸”，允许处理后续的 HTTP 请求
@@ -1482,18 +1481,31 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
 
             // 1. 网络 -> 串口
             if (client.available()) {
+                lastActiveTime = millis(); // 更新活跃时间
                 size_t len = client.available();
                 uint8_t buf[256];
                 if (len > sizeof(buf)) len = sizeof(buf);
                 client.read(buf, len);
                 Serial1.write(buf, len);
                 
-                lpacLogBuffer += "[云端 -> 模组] 发送了 " + String(len) + " 字节指令...\n";
+                lpacLogBuffer += "[云端服务器 -> 本地模组] 发送了 " + String(len) + " 字节指令...\n";
             }
 
             // 2. 串口 -> 网络
             if (Serial1.available()) {
-                String resp = Serial1.readString();
+                lastActiveTime = millis(); // 更新活跃时间
+                
+                // 【重大修复】：废弃阻塞 1 秒的 readString()，改用 15ms 毫秒级高速微循环读取！
+                // 这能让读写速度翻倍，且绝对不会卡死系统！
+                String resp = "";
+                unsigned long lastCharTime = millis();
+                while (millis() - lastCharTime < 15) {
+                    while (Serial1.available()) {
+                        resp += (char)Serial1.read();
+                        lastCharTime = millis();
+                    }
+                    delay(1);
+                }
 
                 // 智能拦截补全 (专治 SIMCom 模组)
                 resp.replace("\r\n1\r\n", "\r\n+CCHO: 1\r\n");
@@ -1501,7 +1513,17 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
                 resp.replace("\r\n3\r\n", "\r\n+CCHO: 3\r\n");
 
                 client.print(resp);
-                lpacLogBuffer += "[模组 -> 云端] 响应了 " + String(resp.length()) + " 字节数据...\n";
+                lpacLogBuffer += "[本地模组 -> 云端服务器] 响应了 " + String(resp.length()) + " 字节数据...\n";
+            }
+
+            // ==========================================
+            // 3. 【终极防线】：ESP32 侧的 5 分钟超时强踢机制
+            // ==========================================
+            if (millis() - lastActiveTime > 300000) {
+                lpacLogBuffer += "\n⏳ [硬件保护] ESP32 连续 5 分钟未收到任何数据！\n";
+                // 【绝妙配合】：这里的字眼会精准触发你之前在前端写的 isTimeout 检测逻辑！
+                lpacLogBuffer += "自动彻底释放透传隧道，归还串口！\n"; 
+                break; 
             }
 
             // 防爆内存机制：日志超过 3000 字就切掉旧的，保留最新的
@@ -1509,31 +1531,31 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
                 lpacLogBuffer = lpacLogBuffer.substring(lpacLogBuffer.length() - 2000);
             }
 
-            delay(1); 
+            delay(2); 
         }
 
         // ==========================================
-        // 退出循环与清理 (已修复重复代码问题)
+        // 退出循环与清理
         // ==========================================
         if (forceLpacDisconnect) {
             lpacLogBuffer += "\n🛑 用户手动强制断开了连接。\n";
+        } else if (millis() - lastActiveTime > 300000) {
+            lpacLogBuffer += "✅ 闲置超时，连接已自动安全释放。\n";
         } else {
             lpacLogBuffer += "\n❌ 云端任务执行完毕或网络已断开。\n";
         }
         client.stop(); // 掐断隧道代码
 
         // ==========================================
-        // 【新增联动】：通知云端平台设备已断开，锁定控制台
+        // 通知云端平台设备已断开，锁定控制台
         // ==========================================
         HTTPClient httpDisconnect;
         httpDisconnect.setTimeout(3000); // 最多等3秒
         
-        // 【修改点2】：动态指向云端的 3200 端口
         String disconnectUrl = "http://" + String(host) + ":3200/api/device_disconnect"; 
         
         if (httpDisconnect.begin(normalClient, disconnectUrl)) {
-            int httpCode = httpDisconnect.GET();
-            if (httpCode == 200) {
+            if (httpDisconnect.GET() == 200) {
                 lpacLogBuffer += "🔒 已成功通知云端 Web 平台锁定控制台。\n";
             }
             httpDisconnect.end();
