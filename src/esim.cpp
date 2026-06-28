@@ -8,6 +8,7 @@
 #include "mbedtls/base64.h"
 #include <ctype.h>
 
+
 #if ESIM_PROFILE_LOG
 #define ESIM_PROFILE_LOG_LN(expr) logCaptureLn(expr)
 #else
@@ -1445,9 +1446,36 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
     lpacLogBuffer = "🚀 正在连接云端写卡引擎: " + String(host) + ":" + String(port) + "\n";
 
     if (client.connect(host, port)) {
-        lpacLogBuffer += "✅ 连接成功！已进入透传模式。\n⏳ 请在服务器端执行 lpac 命令...\n";
+        lpacLogBuffer += "✅ 连接成功！已进入透传模式。\n";
 
+        // ==========================================
+        // 【新增联动】：向云端 Web 平台发送“我就绪了”的信号
+        // ==========================================
+        WiFiClientSecure secureClient;
+        secureClient.setInsecure(); // 忽略 HTTPS 证书校验，防止因为根证书问题报错
+        HTTPClient http;
+        
+        // 直接请求你的反向代理域名，完美绕过本地防火墙！
+        String readyUrl = "https://test.lxyk.de/api/device_ready"; 
+        
+        http.setTimeout(5000); // 设置 5 秒超时，防止网络卡死
+        if (http.begin(secureClient, readyUrl)) {
+            int httpCode = http.GET();
+            if (httpCode == 200) {
+                lpacLogBuffer += "🔗 已成功唤醒云端 Web 平台，控制台按钮已解锁！\n";
+            } else {
+                lpacLogBuffer += "⚠️ 唤醒 Web 平台失败 (HTTP " + String(httpCode) + ")。\n";
+            }
+            http.end();
+        } else {
+            lpacLogBuffer += "⚠️ 无法连接到域名，唤醒请求失败。\n";
+        }
+        
+        lpacLogBuffer += "⏳ 准备就绪，请在云端下发查询或写卡指令...\n";
+
+        // ==========================================
         // 核心透传循环：加入了打断开关 forceLpacDisconnect
+        // ==========================================
         while (client.connected() && !forceLpacDisconnect) {
             
             // 💡 灵魂黑科技：在死循环中让网页服务器“呼吸”，允许处理后续的 HTTP 请求！
@@ -1498,7 +1526,6 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
         lpacLogBuffer += "❌ 连接云端失败，请检查 IP、端口和服务器防火墙。\n";
     }
 }
-
 //esim改名
 bool esimSetNickname(const char* iccidOrAid, const char* nickname) {
   if (!nickname) {
