@@ -247,6 +247,7 @@ static void appendTlv(uint8_t* out, size_t* pos, uint32_t tag, const uint8_t* va
   }
 }
 
+
 static String sendESimATCommand(const char* cmd, unsigned long timeout) {
   while (Serial1.available()) Serial1.read();
   Serial1.println(cmd);
@@ -256,6 +257,7 @@ static String sendESimATCommand(const char* cmd, unsigned long timeout) {
   bool sawFinal = false;
   String resp = "";
   resp.reserve(2048);
+  
   while (millis() - start < timeout) {
     bool gotByte = false;
     while (Serial1.available()) {
@@ -268,11 +270,13 @@ static String sendESimATCommand(const char* cmd, unsigned long timeout) {
     if (gotByte) {
       String tail = resp;
       tail.trim();
+      // 检查是否收到了完整的结束标志
       sawFinal = tail.endsWith("OK") || tail.endsWith("ERROR") ||
                  tail.indexOf("+CME ERROR:") >= 0 || tail.indexOf("+CMS ERROR:") >= 0;
     }
-
-    if (sawFinal && millis() - lastByteAt >= 300) {
+    //优化esp32查询esim配置响应速度
+    // 只要看到了 OK 或 ERROR，并且后续 15ms 内没有新数据吐出，立刻返回！
+    if (sawFinal && millis() - lastByteAt >= 15) {
       return resp;
     }
     delay(1);
@@ -1516,9 +1520,8 @@ void enterLpacPassthroughMode(const char* host, uint16_t port) {
                 lpacLogBuffer += "[本地模组 -> 云端服务器] 响应了 " + String(resp.length()) + " 字节数据...\n";
             }
 
-            // ==========================================
+
             // 3. 【终极防线】：ESP32 侧的 5 分钟超时强踢机制
-            // ==========================================
             if (millis() - lastActiveTime > 300000) {
                 lpacLogBuffer += "\n⏳ [硬件保护] ESP32 连续 5 分钟未收到任何数据！\n";
                 // 【绝妙配合】：这里的字眼会精准触发你之前在前端写的 isTimeout 检测逻辑！
