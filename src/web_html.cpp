@@ -559,14 +559,14 @@ const char* htmlPage = R"rawliteral(
             <label class="form-label">选择与运营商(RSP)通信的模式</label>
             <select class="form-select" name="esimProxyMode" id="esimProxyMode" onchange="toggleProxyUrl()">
               <option value="1" %PROXY_MODE_1%>🌐 使用默认代理 (推荐，公益服务器，如果失败请尝试自建)</option>
-              <option value="2" %PROXY_MODE_2%>🛠️ 用户自建代理 (使用自己的 PHP 服务)</option>
+              <option value="2" %PROXY_MODE_2%>🛠️ 用户自建代理 (使用自己的服务器)</option>
               <option value="0" %PROXY_MODE_0%>⚡ 直接连接 (警告：可能因无 SNI 或证书校验失败)</option>
             </select>
           </div>
           <div class="form-group" id="customProxyGroup" style="display:none;">
             <label class="form-label">自建代理地址 (Proxy URL)</label>
             <input class="form-input" type="text" name="esimProxyUrl" value="%ESIM_PROXY_URL%" placeholder="http(s)://your-domain.com/esim_proxy.php">
-            <p class="form-hint">填写你部署的 PHP 代理文件完整路径。</p>
+            <p class="form-hint">填写你部署的代理完整路径http(s)://your-domain.com/esim_proxy.php。</p>
           </div>
           <button type="submit" class="btn btn-primary" style="padding: 10px 24px; font-size: 15px; font-weight: bold;">保存通信设置</button>
         </div>
@@ -1043,6 +1043,8 @@ function esimAction(action){
                   if(pollData.success) {
                     clearInterval(pollTimer); // 停止轮询
                     esimAction('list');       // 正式渲染新列表
+                    // 自动恢复短信接收能力 (CNMI)，并触发号码刷新逻辑
+                    fetch('/modem?action=init');// 模组重启完毕后，静默触发后端重新初始化！
                   } else if(retries >= 6) {
                     // 如果重试了6次（约21秒）还没好，可能信号很差
                     clearInterval(pollTimer);

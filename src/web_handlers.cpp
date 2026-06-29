@@ -14,7 +14,19 @@ extern void enterLpacPassthroughMode(const char* host, uint16_t port);// 进入�
 void handleESimPassthroughStop() {
     if (!checkAuth()) return;
     forceLpacDisconnect = true; // 拨动开关，打破 esim.cpp 里的 while 死循环
-    lpacLogBuffer += "🛑 收到断开指令 (设备已进入闲置状态)。\n";// 【新增】：追加一句防抖日志，让前端和控制台都有反馈
+    
+    lpacLogBuffer += "🛑 收到断开指令 (设备已进入闲置状态)。\n"; // 让前端和控制台都有反馈
+    logCaptureLn("正在强制清理残留的 eSIM 逻辑通道...");
+    
+    // 关键：稍微等 200 毫秒，让 esim.cpp 里的 while 循环有时间识别到 flag 并彻底退出，避免串口抢占
+    delay(200); 
+    // 盲关 1、2、3 号通道，踢掉被锁死的会话
+    for (int i = 1; i <= 3; i++) {
+        String cmd = "AT+CCHC=" + String(i);
+        sendATCommand(cmd.c_str(), 300); // 盲发指令，每个通道最多等300毫秒
+    }
+    
+    logCaptureLn("✅ 逻辑通道清理完毕，串口控制权已完全归还！");
     server.send(200, "application/json", "{\"success\":true}");
 }
 

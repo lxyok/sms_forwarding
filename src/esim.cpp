@@ -247,7 +247,7 @@ static void appendTlv(uint8_t* out, size_t* pos, uint32_t tag, const uint8_t* va
   }
 }
 
-
+//eSIM 查询
 static String sendESimATCommand(const char* cmd, unsigned long timeout) {
   while (Serial1.available()) Serial1.read();
   Serial1.println(cmd);
@@ -1333,7 +1333,7 @@ bool esimProcessNotifications(String& outputLog) {
         // 根据用户的模式选择，动态分配 URL 和 Header
         if (config.esimProxyMode == 1) {
             useProxy = true;
-            url = "http://esim-proxy.lxyk.de/esim_proxy.php"; 
+            url = "http://esim-proxy.lxyk.de/esim_proxy"; 
             logCaptureLn("🌐 正在使用默认代理服务器上报...");
         } 
         else if (config.esimProxyMode == 2) {
