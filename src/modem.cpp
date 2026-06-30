@@ -245,7 +245,7 @@ bool sendSMS(const char* phoneNumber, const char* message) {
   // 等待 > 提示符
   unsigned long start = millis();
   bool gotPrompt = false;
-  while (millis() - start < 5000) {
+  while (millis() - start < 10000) {
     if (Serial1.available()) {
       char c = Serial1.read();
       logCapture(String(c));
@@ -269,7 +269,7 @@ bool sendSMS(const char* phoneNumber, const char* message) {
   // 等待响应
   start = millis();
   String resp = "";
-  while (millis() - start < 30000) {
+  while (millis() - start < 40000) {
     while (Serial1.available()) {
       char c = Serial1.read();
       resp += c;
