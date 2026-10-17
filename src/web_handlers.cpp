@@ -233,6 +233,7 @@ void handleRoot() {
   htmlPart1.replace("%UPTIME%", String(uptimeBuf));
   // 读取温度并替换占位符
   float current_temp = temperatureRead();
+  htmlPart1.replace("%MANUAL_PHONE%", config.manualPhone); // 【核心新增】将内存中的备用号码填入输入框
   htmlPart1.replace("%ESP_TEMP%", String(current_temp, 1) + " &deg;C");
   htmlPart1.replace("%WEB_USER%", config.webUser);
   htmlPart1.replace("%WEB_PASS%", config.webPass);
@@ -296,6 +297,7 @@ void handleRoot() {
   // --- 第三部分：复制并发送占位符【之后】的 HTML ---
   String htmlPart2 = String(markerPtr + strlen(pushMarker));
   htmlPart2.replace("%ADMIN_PHONE%", config.adminPhone);
+
   htmlPart2.replace("%NUMBER_BLACK_LIST%", config.numberBlackList);
   htmlPart2.replace("%MAX_PUSH_CHANNELS%", String(MAX_PUSH_CHANNELS));
   htmlPart2.replace("%AUTO_SMS_ENABLED_CHECKED%", config.autoSms.enabled ? "checked" : "");
@@ -1062,7 +1064,8 @@ void handleSave() {
   // 3. 管理员 & 黑名单表单更新
   if (server.hasArg("adminPhone")) { config.adminPhone = server.arg("adminPhone"); }
   if (server.hasArg("numberBlackList")) { config.numberBlackList = server.arg("numberBlackList"); }
-
+// 【新增】接收网页传来的备用号码
+  if (server.hasArg("manualPhone")) { config.manualPhone = server.arg("manualPhone"); }
   // 4. 推送通道配置循环更新
   for (int i = 0; i < MAX_PUSH_CHANNELS; i++) {
     String idx = String(i);
@@ -1131,6 +1134,10 @@ void handleSave() {
   // 🔑 关键修复点：无论哪种保存，都必须先把构建好的 html 发送给浏览器回包！
   server.send(200, "text/html", html);
   
+  // 【核心修复】：在发邮件之前，强制让系统重新读取并更新内存中的全局号码！
+  extern void refreshLocalPhoneNumber();
+  refreshLocalPhoneNumber();
+
   // 6. 如果配置有效，异步发送开机邮件通知
   if (configValid) {
     logCaptureLn(String("配置有效，发送启动通知..."));
